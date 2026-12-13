@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "{{count}} 行を \"{{fileName}}\" にコピーしました",
     "migrateSelectionCopyMergeSuccess": "{{count}} 行を \"{{fileName}}\" にコピーして結合しました",
     "migrateSelectionMergeSuccess": "{{count}} 行を \"{{fileName}}\" に移動して結合しました",
+    "migrateSelectionChanged": "移動中に移動元または移動先のファイルが変更されました。移動元の行は削除されていません。新しいファイルを確認してください。",
     "migrateSelectionFailed": "選択範囲の移動に失敗しました",
     "migrateSelectionNoFile": "移動元のアクティブファイルがありません",
     "migrateSelectionNoTargets": "他のテーブルファイルがありません",
@@ -608,6 +609,8 @@
     "fieldBaseName": "フィールド"
   },
   "tablePersistence": {
+    "changed": "ノートが変更されました。変換する前に開き直してください。",
+    "conflictCopy": "ノートが別の場所で変更されました。表の編集内容は {{path}} に保存されました。",
     "saveFailed": "保存に失敗しました。コンソールログを確認してください"
   },
   "tableViewInteractions": {

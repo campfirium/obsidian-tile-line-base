@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "Copiou {{count}} linhas para \"{{fileName}}\"",
     "migrateSelectionCopyMergeSuccess": "Copiou {{count}} linhas em \"{{fileName}}\"",
     "migrateSelectionMergeSuccess": "Migrou {{count}} linhas em \"{{fileName}}\"",
+    "migrateSelectionChanged": "O arquivo de origem ou de destino foi alterado durante a movimentação. Nenhuma linha foi removida do arquivo de origem. Verifique o novo arquivo.",
     "migrateSelectionFailed": "Falha ao migrar a seleção",
     "migrateSelectionNoFile": "Nenhum arquivo ativo para migrar",
     "migrateSelectionNoTargets": "Não há outros arquivos de tabela disponíveis",
@@ -608,6 +609,8 @@
     "fieldBaseName": "Campo"
   },
   "tablePersistence": {
+    "changed": "A nota foi alterada. Abra-a novamente antes de convertê-la.",
+    "conflictCopy": "A nota foi alterada em outro local. Suas edições na tabela foram salvas em {{path}}.",
     "saveFailed": "Falha ao salvar; verifique os registros do console"
   },
   "tableViewInteractions": {

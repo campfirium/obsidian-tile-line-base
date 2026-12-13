@@ -320,5 +320,17 @@
       "Browsing a note no longer modifies it, and external edits are preserved when the view is closed."
     ],
     "changed": []
+  },
+  "0.9.24": {
+    "date": "2026-12-13",
+    "info": "",
+    "new": [],
+    "improved": [
+      "If a note changes elsewhere before you save, your table edits are saved in a separate file in the same folder."
+    ],
+    "fixed": [
+      "Moving a parent row to a new file now includes all its child rows, even when collapsed or filtered out."
+    ],
+    "changed": []
   }
 }

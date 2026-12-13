@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "{{count}}개 행을 \"{{fileName}}\"로 복사했습니다",
     "migrateSelectionCopyMergeSuccess": "{{count}}개 행을 \"{{fileName}}\"에 복사했습니다",
     "migrateSelectionMergeSuccess": "{{count}}개 행을 \"{{fileName}}\"에 이동했습니다",
+    "migrateSelectionChanged": "이동 중에 원본 또는 대상 파일이 변경되었습니다. 원본에서 삭제된 행은 없습니다. 새 파일을 확인하세요.",
     "migrateSelectionFailed": "선택 영역을 이동하지 못했습니다",
     "migrateSelectionNoFile": "이동할 활성 파일이 없습니다",
     "migrateSelectionNoTargets": "다른 테이블 파일이 없습니다",
@@ -608,6 +609,8 @@
     "fieldBaseName": "필드"
   },
   "tablePersistence": {
+    "changed": "노트가 변경되었습니다. 변환하기 전에 다시 열어 주세요.",
+    "conflictCopy": "다른 곳에서 노트가 수정되었습니다. 표의 변경 사항을 {{path}}에 저장했습니다.",
     "saveFailed": "저장하지 못했습니다. 콘솔 로그를 확인하세요"
   },
   "tableViewInteractions": {

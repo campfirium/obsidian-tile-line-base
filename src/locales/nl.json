@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "{{count}} rijen gekopieerd naar \"{{fileName}}\"",
     "migrateSelectionCopyMergeSuccess": "{{count}} rijen gekopieerd in \"{{fileName}}\"",
     "migrateSelectionMergeSuccess": "{{count}} rijen gemigreerd in \"{{fileName}}\"",
+    "migrateSelectionChanged": "Het bron- of doelbestand is tijdens het verplaatsen gewijzigd. Er zijn geen rijen uit het bronbestand verwijderd. Controleer het nieuwe bestand.",
     "migrateSelectionFailed": "Selectie migreren mislukt",
     "migrateSelectionNoFile": "Geen actief bestand om vanuit te migreren",
     "migrateSelectionNoTargets": "Geen andere tabelbestanden beschikbaar",
@@ -608,6 +609,8 @@
     "fieldBaseName": "Veld"
   },
   "tablePersistence": {
+    "changed": "De notitie is gewijzigd. Open deze opnieuw voordat je de notitie converteert.",
+    "conflictCopy": "De notitie is ergens anders gewijzigd. Je tabelwijzigingen zijn opgeslagen in {{path}}.",
     "saveFailed": "Opslaan mislukt, controleer de consolelogs"
   },
   "tableViewInteractions": {

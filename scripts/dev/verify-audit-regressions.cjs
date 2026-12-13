@@ -254,7 +254,84 @@ function verifyOrderHistory() {
 	assert.deepEqual(blocks, original.slice().reverse());
 }
 
+async function verifyRowMigration() {
+	const { RowMigrationController } = require('../../src/table-view/RowMigrationController');
+	const { RowInteractionController } = require('../../src/table-view/RowInteractionController');
+	const { TableHistoryManager } = require('../../src/table-view/TableHistoryManager');
+	const { TableDataStore } = require('../../src/table-view/TableDataStore');
+	const { SchemaBuilder } = require('../../src/table-view/SchemaBuilder');
+	const { MarkdownBlockParser } = require('../../src/table-view/MarkdownBlockParser');
+	const load = blocks => {
+		const store = new TableDataStore({});
+		store.initialise(new SchemaBuilder().buildSchema(blocks, null), null);
+		return store;
+	};
+	for (const scenario of ['parent', 'overlap', 'child', 'copy', 'failed', 'switch', 'edit', 'new-child', 'target-edit']) {
+		const row = (name, parentEntryId = '') => ({
+			title: name, data: { name, entryId: name, parentEntryId, collapsed: String(name === 'A'), note: name === 'B' ? 'one\ntwo' : '' }
+		});
+		const dataStore = load([row('A'), row('B', 'A'), row('C'), row('D', 'A')]);
+		const file = new TFile();
+		file.basename = 'audit';
+		let current = file;
+		let saved = false;
+		let output = '';
+		const history = new TableHistoryManager({ dataStore, markUserMutation() {} });
+		const rowInteraction = new RowInteractionController({
+			dataStore, getSchema: () => dataStore.getSchema(), history,
+			refreshGridData() {}, focusRow() {}, scheduleSave() { saved = true; }
+		});
+		const target = new TFile();
+		target.path = 'audit selection.md';
+		const vault = {
+			getAbstractFileByPath: path => path === file.path ? file : output ? target : null,
+			create: async (_, text) => {
+				if (scenario === 'failed') throw new Error('simulated creation failure');
+				output = text;
+				if (scenario === 'switch') current = new TFile();
+				if (scenario === 'edit') dataStore.getBlocks()[1].data.note = 'changed';
+				if (scenario === 'new-child') dataStore.getBlocks().push(row('E', 'A'));
+				return target;
+			},
+			read: async () => scenario === 'target-edit' ? output + 'changed' : output
+		};
+		const controller = new RowMigrationController({
+			app: { vault, fileManager: { trashFile: async () => { output = ''; } } },
+			dataStore, rowInteraction, persistence: { getConfigPayload: () => ({}) }, getCurrentFile: () => current
+		});
+		if (scenario === 'copy') await controller.copySelectionToNewFile([0]);
+		else await controller.moveSelectionToNewFile(scenario === 'overlap' ? [1, 0, 1] : scenario === 'child' ? [1] : [0]);
+		const names = store => store.getBlocks().map(block => block.data.name);
+		const moved = ['parent', 'overlap', 'child'].includes(scenario);
+		assert.equal(saved, moved, scenario);
+		assert.deepEqual(names(dataStore), scenario === 'child' ? ['A', 'C', 'D'] : moved ? ['C'] :
+			scenario === 'new-child' ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'], scenario);
+		if (moved) {
+			const remaining = names(dataStore);
+			history.undo();
+			assert.deepEqual(names(dataStore), ['A', 'B', 'C', 'D']);
+			history.redo();
+			assert.deepEqual(names(dataStore), remaining);
+		}
+		if (!moved && scenario !== 'copy') continue;
+		if (moved) assert.equal(output.split('one\ntwo').length, 2);
+		if (scenario === 'child') assert.ok(!output.includes('"parentEntryId":"A"'));
+		const parsed = new MarkdownBlockParser().parseH2(output);
+		assert.deepEqual(parsed.invalidSections, []);
+		assert.deepEqual(parsed.straySections, []);
+		const destination = load(parsed.blocks);
+		assert.deepEqual(names(destination), scenario === 'copy' ? ['A'] : scenario === 'child' ? ['B'] : ['A', 'B', 'D'], scenario);
+		if (scenario === 'parent' || scenario === 'overlap') {
+			assert.deepEqual(destination.getBlocks().map(block => block.data.parentEntryId), ['', 'A', 'A']);
+			assert.equal(destination.getBlocks()[0].data.collapsed, 'true');
+			assert.equal(destination.getBlocks()[1].data.note, 'one\ntwo');
+		}
+	}
+	console.log('PASS row migration, hidden children, overlapping selection and interrupted moves');
+}
+
 async function main() {
+	await verifyRowMigration();
 	verifySectionOffsets();
 	verifyOrderHistory();
 	await verifyConcurrentNotes();

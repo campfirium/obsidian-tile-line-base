@@ -439,14 +439,13 @@ export class TableHistoryManager {
 	private insertRowEntries(entries: RowEntry[]): void {
 		const sorted = [...entries].sort((a, b) => a.index - b.index);
 		const blocks = this.getBlocks();
-		let offset = 0;
+		// Restoring in ascending order already accounts for earlier insertions.
 		for (const entry of sorted) {
-			const insertIndex = clampIndex(entry.index + offset, 0, blocks.length);
+			const insertIndex = clampIndex(entry.index, 0, blocks.length);
 			const clone = materializeSnapshot(entry.snapshot);
 			blocks.splice(insertIndex, 0, clone);
 			entry.ref = clone;
 			entry.index = insertIndex;
-			offset += 1;
 		}
 	}
 

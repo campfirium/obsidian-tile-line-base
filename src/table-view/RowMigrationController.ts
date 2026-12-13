@@ -21,6 +21,8 @@ import { getLogger } from '../utils/logger';
 import { TableConfigManager } from './TableConfigManager';
 
 
+import { collectCascadeDeleteIndexes, normalizeParentLinks, syncParentEntryProjection } from './DisplayListBuilder';
+import { getEntryFieldMarkdownLabel } from './entryFields';
 import { TableRefreshCoordinator } from './TableRefreshCoordinator';
 
 
@@ -85,25 +87,30 @@ export class RowMigrationController {
 
 
 
-		const preparedBlocks = this.prepareBlocks(context.schema, context.sourceBlocks, context.indexes);
+		// Export exactly the rows that deleteRows will remove, including hidden children.
+		const { file, schema, sourceBlocks, indexes } = context;
+		const exported = mode === 'move' ? collectCascadeDeleteIndexes(sourceBlocks, indexes) : indexes;
+		const serialize = (blocks: H2Block[]) => {
+			const prepared = this.prepareBlocks(schema, blocks, exported);
+			if (mode === 'move') {
+				normalizeParentLinks(prepared);
+				syncParentEntryProjection(schema, prepared);
+			}
+			return this.serializeBlocks(schema, prepared);
+		};
+		const blockMarkdown = serialize(sourceBlocks);
+		const baseName = this.buildSelectionFileName(file);
 
-		const blockMarkdown = this.serializeBlocks(context.schema, preparedBlocks);
-
-		const baseName = this.buildSelectionFileName(context.file);
-
-		const folderPath = context.file.parent?.path ?? '';
-
-		let newFile: TFile | null = null;
-
-
+		const folderPath = file.parent?.path ?? '';
 
 		try {
 
+			const payload = this.deps.persistence.getConfigPayload();
 			const { path, fileName } = this.resolveAvailableFilePath(folderPath, baseName);
 
-			newFile = await this.deps.app.vault.create(path, blockMarkdown);
+			const newFile = await this.deps.app.vault.create(path, blockMarkdown);
 
-			await this.writeConfigForNewFile(newFile);
+			await new TableConfigManager().save(newFile, payload);
 
 			TableRefreshCoordinator.requestRefreshForPath(newFile.path, {
 
@@ -121,7 +128,19 @@ export class RowMigrationController {
 
 			if (mode === 'move') {
 
-				this.deps.rowInteraction.deleteRows(context.indexes);
+				// Recheck after the last await. A refresh or edit can change what these indexes mean.
+				const targetContent = await this.deps.app.vault.read(newFile);
+				const current = this.deps.dataStore.getBlocks();
+				const removal = collectCascadeDeleteIndexes(current, indexes);
+				if (this.deps.getCurrentFile() !== file || this.deps.dataStore.getSchema() !== schema ||
+					this.deps.app.vault.getAbstractFileByPath(file.path) !== file ||
+					this.deps.app.vault.getAbstractFileByPath(path) !== newFile || targetContent !== blockMarkdown ||
+					removal.length !== exported.length || removal.some((index, i) => index !== exported[i]) ||
+					serialize(current) !== blockMarkdown) {
+					new Notice(t('gridInteraction.migrateSelectionChanged'));
+					return;
+				}
+				this.deps.rowInteraction.deleteRows(indexes);
 
 			}
 
@@ -139,7 +158,7 @@ export class RowMigrationController {
 
 				t(successKey, {
 
-					count: String(context.indexes.length),
+					count: String(exported.length),
 
 					fileName: fileName.replace(/\.md$/i, '')
 
@@ -147,26 +166,13 @@ export class RowMigrationController {
 
 			);
 
-			this.logger.info('migrate:new-file-success', { path, count: context.indexes.length, mode });
+			this.logger.info('migrate:new-file-success', { path, count: exported.length, mode });
 
 		} catch (error) {
 
 			this.logger.error('migrate:new-file-failed', error);
 
-			if (newFile) {
-
-				try {
-
-					await this.deps.app.fileManager.trashFile(newFile);
-
-				} catch (cleanupError) {
-
-					this.logger.error('migrate:new-file-cleanup-failed', cleanupError);
-
-				}
-
-			}
-
+			// Keep the new note once created. It may contain the only copy after a partial move.
 			new Notice(t('gridInteraction.migrateSelectionFailed'));
 
 		}
@@ -345,7 +351,7 @@ export class RowMigrationController {
 
 
 
-		const columnSet = new Set(columnNames);
+		const columnSet = new Set(columnNames.map(getEntryFieldMarkdownLabel));
 
 		const colon = RowMigrationController.FULL_WIDTH_COLON;
 
@@ -409,7 +415,8 @@ export class RowMigrationController {
 
 				const value = block.data[field] ?? '';
 				const encoded = encodeFieldValue(value);
-				const linePrefix = columnIndex === 0 ? `## ${field}${colon}` : `${field}${colon}`;
+				const label = getEntryFieldMarkdownLabel(field);
+				const linePrefix = columnIndex === 0 ? `## ${label}${colon}` : `${label}${colon}`;
 				if (encoded.fence && encoded.contentLines) {
 					fieldLines.push(linePrefix);
 					fieldLines.push(encoded.fence);
@@ -578,19 +585,4 @@ export class RowMigrationController {
 		throw new Error('row-migration:failed-to-resolve-filename');
 
 	}
-
-
-
-	private async writeConfigForNewFile(file: TFile): Promise<void> {
-
-		const payload = this.deps.persistence.getConfigPayload();
-
-		const configManager = new TableConfigManager();
-
-		await configManager.save(file, payload);
-
-	}
-
-
-
 }

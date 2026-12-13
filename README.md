@@ -93,6 +93,8 @@ Quickly transform text blocks into valid TileLineBase records. Define simple pat
 
 #### Seamless Obsidian Integration
 
+Moving a parent row to a new file includes all its children, even when collapsed or filtered out. Copying includes only the selected rows.
+
 Records can move flexibly across different table notes or be converted into **standalone Obsidian notes**; table notes can also be **migrated across Vaults** with all configurations intact.
 
 #### Easy Spreadsheet Sync

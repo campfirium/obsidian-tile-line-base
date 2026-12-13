@@ -533,6 +533,7 @@
     "migrateSelectionCopySuccess": "Copied {{count}} rows to \"{{fileName}}\"",
     "migrateSelectionCopyMergeSuccess": "Copied {{count}} rows into \"{{fileName}}\"",
     "migrateSelectionMergeSuccess": "Migrated {{count}} rows into \"{{fileName}}\"",
+    "migrateSelectionChanged": "The source or destination changed during the move. No rows were removed from the source. Check the new file.",
     "migrateSelectionFailed": "Failed to migrate selection",
     "migrateSelectionNoFile": "No active file to migrate from",
     "migrateSelectionNoTargets": "No other table files available",

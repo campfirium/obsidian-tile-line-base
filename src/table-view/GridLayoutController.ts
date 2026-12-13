@@ -80,8 +80,8 @@ export class GridLayoutController {
 			this.resizeTimeout = null;
 		}
 
-		if (this.pendingSizeUpdateHandle !== null && typeof cancelAnimationFrame === 'function') {
-			cancelAnimationFrame(this.pendingSizeUpdateHandle);
+		if (this.pendingSizeUpdateHandle !== null && typeof window.cancelAnimationFrame === 'function') {
+			window.cancelAnimationFrame(this.pendingSizeUpdateHandle);
 		}
 		this.pendingSizeUpdateHandle = null;
 
@@ -175,13 +175,13 @@ export class GridLayoutController {
 			return;
 		}
 
-		if (this.pendingSizeUpdateHandle !== null && typeof cancelAnimationFrame === 'function') {
-			cancelAnimationFrame(this.pendingSizeUpdateHandle);
+		if (this.pendingSizeUpdateHandle !== null && typeof window.cancelAnimationFrame === 'function') {
+			window.cancelAnimationFrame(this.pendingSizeUpdateHandle);
 			this.pendingSizeUpdateHandle = null;
 		}
 
 		this.pendingSizeUpdateHandle =
-			typeof requestAnimationFrame === 'function'
+			typeof window.requestAnimationFrame === 'function'
 				? window.requestAnimationFrame(() => this.applyContainerSize(container))
 				: null;
 

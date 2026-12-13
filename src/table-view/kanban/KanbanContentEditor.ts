@@ -41,15 +41,7 @@ export function renderContentSettingsEditor(options: ContentEditorOptions): Cont
 	let lastFocusedInput: HTMLInputElement | HTMLTextAreaElement | null = null;
 
 	const resolveActiveInput = (): HTMLInputElement | HTMLTextAreaElement | null => {
-		const ownerDoc = root.ownerDocument;
-		const active = ownerDoc.activeElement;
-		const InputCtor = ownerDoc.defaultView?.HTMLInputElement;
-		const TextAreaCtor = ownerDoc.defaultView?.HTMLTextAreaElement;
-		if (active && root.contains(active)) {
-			if ((InputCtor && active instanceof InputCtor) || (TextAreaCtor && active instanceof TextAreaCtor)) {
-				return active;
-			}
-		}
+		// Only template fields record focus, even when the menu or a toggle takes focus.
 		return lastFocusedInput && root.contains(lastFocusedInput) ? lastFocusedInput : null;
 	};
 

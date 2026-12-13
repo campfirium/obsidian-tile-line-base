@@ -613,6 +613,8 @@
     "fieldBaseName": "Field"
   },
   "tablePersistence": {
+    "changed": "The note changed. Reopen it before converting.",
+    "conflictCopy": "The note changed elsewhere. Your table edits were saved to {{path}}.",
     "saveFailed": "Failed to save, please check console logs"
   },
   "tableViewInteractions": {

@@ -82,6 +82,7 @@ export function initializeTableView(view: TableView): void {
 			getGalleryFilterViewState: () => view.galleryFilterViewState,
 			getGalleryTagGroupState: () => view.galleryTagGroupState,
 			markSelfMutation: (file) => view.refreshCoordinator.markSelfMutation(file),
+			onConflict: () => view.refreshCoordinator.deferExternalRefresh(),
 			replaceConversionBaseline: (content) => view.replaceConversionBaseline(content),
 			shouldAllowSave: () => view.hasUserMutations(),
 			onSaveSettled: () => view.refreshCoordinator.handleSaveSettled(),

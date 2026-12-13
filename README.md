@@ -107,7 +107,7 @@ Uses a **clear, self-contained plain-text format** that can interact seamlessly 
 
 *   **Isolation:** The plugin **only** processes the specific file where you switch to the TileLineBase view. It never scans your other notes.
 *   **Decoupling:** Your data stays in the `.md` file. View settings stay in the plugin. Your notes remain standard Markdown, even if you uninstall the plugin.
-*   **Protection:** Built-in auto-backup keeps a history of file snapshots, preventing accidental data loss.
+*   **Protection:** Auto-backup keeps a history of file snapshots. If the note body changes elsewhere before your table edits are saved, TileLineBase keeps the original note and saves your edits in a separate Markdown file in the same folder. The notice shows the copy’s path.
 
 ## Installation
 

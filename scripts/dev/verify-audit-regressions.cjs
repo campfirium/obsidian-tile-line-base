@@ -32,6 +32,7 @@ async function verifySave(phase, flushImmediately) {
 	const gate = deferred();
 	let blocked = false;
 	let content = 'first edit';
+	let disk = '';
 	let dirty = true;
 	const writes = [];
 	const baselines = [];
@@ -45,7 +46,7 @@ async function verifySave(phase, flushImmediately) {
 	const service = new TablePersistenceService({
 		app: { vault: {
 			getAbstractFileByPath: () => file,
-			process: async (_, change) => { await pause('modify'); writes.push(change('')); }
+			process: async (_, change) => { await pause('modify'); disk = change(disk); writes.push(disk); }
 		} },
 		getFile: () => file,
 		dataStore: { blocksToMarkdown: () => content },
@@ -56,6 +57,7 @@ async function verifySave(phase, flushImmediately) {
 		getSaveDelayMs: () => 5
 	});
 	service.getConfigPayload = () => ({});
+	service.captureNoteBaseline(file, disk);
 	const first = service.save();
 	await entered.promise;
 	content = 'second edit';
@@ -155,7 +157,107 @@ function verifyLongText() {
 	for (let i = 0; i < 3; i++) assert.equal(resolveDirectImage('![alt](https://example.com/render?id=1)'), '![alt](https://example.com/render?id=1)');
 }
 
+function verifySectionOffsets() {
+	const { extractFrontmatter } = require('../../src/table-view/MarkdownFrontmatter');
+	const { MarkdownBlockParser } = require('../../src/table-view/MarkdownBlockParser');
+	const { replaceMalformedSections, requireUnchangedNote, NoteChangedError } = require('../../src/table-view/NoteEdits');
+	for (const newline of ['\n', '\r\n']) {
+		for (const prefix of ['', ['---', 'tags: [keep]', '---', '', ''].join(newline)]) {
+			const content = prefix + ['## broken', '## name: Alice', '## invalid'].join(newline);
+			const parsed = new MarkdownBlockParser().parseH2(extractFrontmatter(content).body);
+			assert.equal(replaceMalformedSections(content, parsed.invalidSections.map(section => ({ section, text: section.text }))), content);
+			const edits = parsed.invalidSections.map((section, i) => ({ section, text: i ? '' : '## name: Bob' }));
+			assert.equal(replaceMalformedSections(content, edits), prefix + ['## name: Bob', '## name: Alice', ''].join(newline));
+			assert.throws(() => requireUnchangedNote('new' + content, content), NoteChangedError);
+		}
+	}
+}
+
+async function verifyConcurrentNotes() {
+	const { buildConfigCalloutBlock } = require('../../src/table-view/config/ConfigBlockIO');
+	const { appendTextFromClipboardToFile } = require('../../src/table-view/AppendFromClipboard');
+	const file = new TFile();
+	const copies = [];
+	const original = '## name: Alice\n';
+	let disk = original;
+	const { TableRefreshCoordinator } = require('../../src/table-view/TableRefreshCoordinator');
+	const leaf = {};
+	let renders = 0;
+	const view = { leaf, app: { workspace: { getMostRecentLeaf: () => leaf } }, render: async () => { renders++; } };
+	const coordinator = new TableRefreshCoordinator(view);
+	coordinator.setTrackedFile(file);
+	const vault = {
+		getAbstractFileByPath: () => file,
+		read: async () => disk,
+		process: async (_, change) => (disk = change(disk)),
+		create: async (path, data) => copies.push({ path, data })
+	};
+	const service = new TablePersistenceService({
+		app: { vault }, getFile: () => file, getBackupManager: () => null,
+		dataStore: { blocksToMarkdown: () => '## name: Bob' },
+		configManager: { save: async () => {}, acknowledgeContent: async () => {} },
+		onConflict: () => coordinator.deferExternalRefresh(),
+		onSaveSettled: () => coordinator.handleSaveSettled()
+	});
+	service.getConfigPayload = () => ({});
+	service.captureNoteBaseline(file, original);
+	disk += '\n' + buildConfigCalloutBlock({}) + '\n';
+	await service.save();
+	assert.equal(disk, '## name: Bob\n');
+	assert.equal(copies.length, 0);
+	view.persistenceService = service;
+	disk = '## name: Carol\n';
+	const create = vault.create;
+	vault.create = async () => { throw new Error('simulated conflict copy failure'); };
+	coordinator.handleVaultModify(file);
+	service.scheduleSave();
+	coordinator.flushPendingRefresh();
+	assert.equal(renders, 0);
+	await service.save();
+	assert.equal(renders, 0);
+	assert.equal(service.hasPendingSave(), true);
+	assert.equal(copies.length, 0);
+	assert.equal(disk, '## name: Carol\n');
+	vault.create = create;
+	await service.save();
+	assert.equal(disk, '## name: Carol\n');
+	assert.equal(copies.length, 1);
+	assert.match(copies[0].path, /^audit \(conflict \d+\)\.md$/);
+	assert.equal(copies[0].data, '## name: Bob\n');
+	assert.equal(renders, 1);
+	assert.equal(service.hasPendingSave(), false);
+	coordinator.dispose();
+	service.dispose();
+	await appendTextFromClipboardToFile({
+		app: { vault }, file, text: '## name: Eve',
+		getBackupManager: () => ({ ensureBackup: async () => { disk += '## name: Dan\n'; } }),
+		markSelfMutation() {}, replaceConversionBaseline() {}
+	});
+	assert.equal(disk, '## name: Carol\n## name: Dan\n\n## name: Eve\n');
+}
+
+function verifyOrderHistory() {
+	const { TableHistoryManager } = require('../../src/table-view/TableHistoryManager');
+	const blocks = Array.from({ length: 100 }, (_, i) => ({ title: String(i), data: { value: String(i) } }));
+	const original = blocks.slice();
+	const history = new TableHistoryManager({ dataStore: { getBlocks: () => blocks }, markUserMutation() {} });
+	let count = 0;
+	const snapshot = history.snapshotBlock.bind(history);
+	history.snapshotBlock = block => { count++; return snapshot(block); };
+	history.applyRowOrderChange(original.slice().reverse());
+	assert.equal(count, blocks.length);
+	assert.equal(blocks[0], original[99]);
+	blocks[0] = { ...blocks[0] };
+	history.undo();
+	assert.deepEqual(blocks, original);
+	history.redo();
+	assert.deepEqual(blocks, original.slice().reverse());
+}
+
 async function main() {
+	verifySectionOffsets();
+	verifyOrderHistory();
+	await verifyConcurrentNotes();
 	verifyBackupPaths();
 	await verifyBackupAdapterBoundary();
 	verifyLinkCompatibility();

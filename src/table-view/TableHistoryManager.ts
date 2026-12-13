@@ -392,7 +392,10 @@ export class TableHistoryManager {
 			return;
 		}
 		const beforeEntries = this.buildRowOrderEntries(this.getBlocks());
-		const afterEntries = this.buildRowOrderEntries(order);
+		const byBlock = new Map(beforeEntries.map(entry => [entry.ref, entry]));
+		const afterEntries = order.map((ref, index) => ({
+			ref, index, snapshot: byBlock.get(ref)?.snapshot ?? this.snapshotBlock(ref)
+		}));
 		const defaultFocus = focus?.redo ?? focus?.undo ?? ({ rowIndex: 0, field: null });
 
 		this.applyChange(() => {
@@ -465,10 +468,10 @@ export class TableHistoryManager {
 		}
 	}
 
-	private resolveRowEntry(entry: { ref: H2Block | null; index: number; snapshot?: BlockSnapshot }): { block: H2Block; index: number } | null {
+	private resolveRowEntry(entry: { ref: H2Block | null; index: number; snapshot?: BlockSnapshot }, positions?: Map<H2Block, number>): { block: H2Block; index: number } | null {
 		const blocks = this.getBlocks();
 		if (entry.ref) {
-			const refIndex = blocks.indexOf(entry.ref);
+			const refIndex = positions ? positions.get(entry.ref) ?? -1 : blocks.indexOf(entry.ref);
 			if (refIndex !== -1) {
 				entry.index = refIndex;
 				return { block: entry.ref, index: refIndex };
@@ -511,9 +514,10 @@ export class TableHistoryManager {
 		}
 		const resolved: H2Block[] = [];
 		const seen = new Set<H2Block>();
+		const positions = new Map(blocks.map((block, index) => [block, index]));
 
 		for (const entry of entries) {
-			const resolvedEntry = this.resolveRowEntry(entry);
+			const resolvedEntry = this.resolveRowEntry(entry, positions);
 			if (!resolvedEntry) {
 				continue;
 			}

@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "Se copiaron {{count}} filas a \"{{fileName}}\"",
     "migrateSelectionCopyMergeSuccess": "Se copiaron {{count}} filas en \"{{fileName}}\"",
     "migrateSelectionMergeSuccess": "Se migraron {{count}} filas en \"{{fileName}}\"",
+    "migrateSelectionChanged": "El archivo de origen o de destino cambió durante el traslado. No se eliminó ninguna fila del original. Revisa el archivo nuevo.",
     "migrateSelectionFailed": "No se pudo migrar la selección",
     "migrateSelectionNoFile": "No hay un archivo activo desde el que migrar",
     "migrateSelectionNoTargets": "No hay otros archivos de tabla disponibles",
@@ -608,6 +609,8 @@
     "fieldBaseName": "Campo"
   },
   "tablePersistence": {
+    "changed": "La nota ha cambiado. Vuelve a abrirla antes de convertirla.",
+    "conflictCopy": "La nota se modificó en otro lugar. Tus cambios en la tabla se guardaron en {{path}}.",
     "saveFailed": "No se pudo guardar, revisa los registros de la consola"
   },
   "tableViewInteractions": {

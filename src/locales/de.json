@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "{{count}} Zeilen nach \"{{fileName}}\" kopiert",
     "migrateSelectionCopyMergeSuccess": "{{count}} Zeilen in \"{{fileName}}\" kopiert",
     "migrateSelectionMergeSuccess": "{{count}} Zeilen in \"{{fileName}}\" verschoben",
+    "migrateSelectionChanged": "Beim Verschieben wurde die Quell- oder Zieldatei geändert. Alle Zeilen der Quelldatei sind erhalten geblieben. Prüfe die neue Datei.",
     "migrateSelectionFailed": "Auswahl konnte nicht migriert werden",
     "migrateSelectionNoFile": "Keine aktive Datei zum Migrieren",
     "migrateSelectionNoTargets": "Keine anderen Tabellendateien verfügbar",
@@ -608,6 +609,8 @@
     "fieldBaseName": "Feld"
   },
   "tablePersistence": {
+    "changed": "Die Notiz wurde geändert. Öffne sie vor dem Konvertieren erneut.",
+    "conflictCopy": "Die Notiz wurde an anderer Stelle geändert. Deine Tabellenänderungen wurden unter {{path}} gespeichert.",
     "saveFailed": "Speichern fehlgeschlagen, bitte Konsolen-Logs prüfen"
   },
   "tableViewInteractions": {

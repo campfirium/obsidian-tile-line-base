@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "已將 {{count}} 列複製到「{{fileName}}」",
     "migrateSelectionCopyMergeSuccess": "已將 {{count}} 列複製並合併到「{{fileName}}」",
     "migrateSelectionMergeSuccess": "已將 {{count}} 列合併到「{{fileName}}」",
+    "migrateSelectionChanged": "移動時來源檔案或目標檔案已變更。來源檔案中的資料列已保留，請檢查新檔案。",
     "migrateSelectionFailed": "遷移選區失敗",
     "migrateSelectionNoFile": "沒有可遷移的作用中檔案",
     "migrateSelectionNoTargets": "沒有可用的其他表格檔案",
@@ -604,6 +605,8 @@
     "fieldBaseName": "欄位"
   },
   "tablePersistence": {
+    "changed": "筆記已變更，請重新開啟後再轉換。",
+    "conflictCopy": "筆記已在其他地方修改。你的表格變更已另存至 {{path}}。",
     "saveFailed": "儲存失敗，請查看主控台記錄"
   },
   "tableViewInteractions": {

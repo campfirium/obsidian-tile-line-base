@@ -1,3 +1,4 @@
+import { NoteChangedError, replaceMalformedSections, requireUnchangedNote } from './NoteEdits';
 import { Notice, TFile } from 'obsidian';
 import type { TableView } from '../TableView';
 import { t } from '../i18n';
@@ -98,7 +99,7 @@ export class MagicMigrationController {
 			sections: allSections,
 			convertibleCount: context.convertibleCount,
 			onApply: async (edits) => {
-				await this.applySectionEdits(context.file, context.content, edits);
+				if (!await this.applySectionEdits(context.file, context.content, edits)) return;
 				context.onApplied?.();
 				if (shouldReturnToTable && this.view.leaf.view?.getViewType?.() !== TABLE_VIEW_TYPE && canToggle) {
 					void (plugin as { toggleLeafView: (leaf: TableView['leaf']) => Promise<void> | void }).toggleLeafView(this.view.leaf);
@@ -106,7 +107,7 @@ export class MagicMigrationController {
 			},
 			onIgnore: async () => {
 				const clearEdits = allSections.map((section) => ({ section, text: '' }));
-				await this.applySectionEdits(context.file, context.content, clearEdits);
+				if (!await this.applySectionEdits(context.file, context.content, clearEdits)) return;
 				await context.onIgnore?.();
 				if (shouldReturnToTable && this.view.leaf.view?.getViewType?.() !== TABLE_VIEW_TYPE && canToggle) {
 					void (plugin as { toggleLeafView: (leaf: TableView['leaf']) => Promise<void> | void }).toggleLeafView(this.view.leaf);
@@ -162,11 +163,14 @@ export class MagicMigrationController {
 			const tableName = context.file.basename.trim() || t('tableCreation.defaultTableName');
 			const markdown = this.view.tableCreationController.buildDefaultMarkdown(tableName);
 			const merged = mergeFrontmatter(context.frontmatter, markdown);
-			await this.view.app.vault.modify(context.file, merged);
+			await this.view.app.vault.process(context.file, current => {
+				requireUnchangedNote(current, context.content);
+				return merged;
+			});
 			this.view.markUserMutation('auto-default-table');
 		} catch (error: unknown) {
 			this.logger.error('empty-note-conversion-failed', error);
-			new Notice(t('tableCreation.failureNotice'));
+			new Notice(t(error instanceof NoteChangedError ? 'tablePersistence.changed' : 'tableCreation.failureNotice'));
 			this.renderInlinePrompt(context.container, context.content, context.file);
 		} finally {
 			this.autoConversionInFlight.delete(filePath);
@@ -177,33 +181,19 @@ export class MagicMigrationController {
 		file: TFile,
 		originalContent: string,
 		edits: Array<{ section: { startLine: number; endLine: number }; text: string }>
-	): Promise<void> {
-		let baseContent = originalContent;
+	): Promise<boolean> {
 		try {
-			baseContent = await this.view.app.vault.read(file);
-		} catch (error: unknown) {
-			this.logger.warn('Failed to read latest content before applying malformed edits', { error });
-		}
-		const updated = this.replaceMalformedSections(baseContent, edits);
-		try {
-			await this.view.app.vault.modify(file, updated);
+			await this.view.app.vault.process(file, current => {
+				requireUnchangedNote(current, originalContent);
+				return replaceMalformedSections(current, edits);
+			});
 			new Notice(t('magicMigration.malformedSaveSuccess'));
+			return true;
 		} catch (error: unknown) {
 			this.logger.error('Failed to save malformed H2 edits', { error });
-			new Notice(t('magicMigration.malformedSaveError'));
+			new Notice(t(error instanceof NoteChangedError ? 'tablePersistence.changed' : 'magicMigration.malformedSaveError'));
+			return false;
 		}
-	}
-
-	private replaceMalformedSections(content: string, edits: Array<{ section: { startLine: number; endLine: number }; text: string }>): string {
-		const lines = content.split('\n');
-		const sorted = [...edits].sort((a, b) => b.section.startLine - a.section.startLine);
-		for (const edit of sorted) {
-			const replacement = edit.text.replace(/\r\n/g, '\n').split('\n');
-			const start = Math.max(0, edit.section.startLine);
-			const end = Math.max(edit.section.startLine, edit.section.endLine);
-			lines.splice(start, end - start + 1, ...replacement);
-		}
-		return lines.join('\n');
 	}
 
 	private openWizard(context: MagicMigrationContext): void {

@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "Skopiowano {{count}} wierszy do „{{fileName}}”",
     "migrateSelectionCopyMergeSuccess": "Skopiowano {{count}} wierszy do „{{fileName}}”",
     "migrateSelectionMergeSuccess": "Przeniesiono {{count}} wierszy do „{{fileName}}”",
+    "migrateSelectionChanged": "Podczas przenoszenia zmienił się plik źródłowy lub docelowy. Z pliku źródłowego nie usunięto żadnych wierszy. Sprawdź nowy plik.",
     "migrateSelectionFailed": "Nie udało się przenieść zaznaczenia",
     "migrateSelectionNoFile": "Brak aktywnego pliku do migracji",
     "migrateSelectionNoTargets": "Brak innych plików tabel",
@@ -608,6 +609,8 @@
     "fieldBaseName": "Pole"
   },
   "tablePersistence": {
+    "changed": "Notatka uległa zmianie. Otwórz ją ponownie przed konwersją.",
+    "conflictCopy": "Notatkę zmieniono w innym miejscu. Twoje zmiany w tabeli zapisano w pliku {{path}}.",
     "saveFailed": "Nie udało się zapisać, sprawdź logi konsoli"
   },
   "tableViewInteractions": {

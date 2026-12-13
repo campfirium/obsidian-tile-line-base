@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "{{count}} lignes copiées vers \"{{fileName}}\"",
     "migrateSelectionCopyMergeSuccess": "{{count}} lignes copiées dans \"{{fileName}}\"",
     "migrateSelectionMergeSuccess": "{{count}} lignes migrées dans \"{{fileName}}\"",
+    "migrateSelectionChanged": "Le fichier source ou de destination a changé pendant le déplacement. Aucune ligne n’a été supprimée du fichier source. Vérifiez le nouveau fichier.",
     "migrateSelectionFailed": "Impossible de migrer la sélection",
     "migrateSelectionNoFile": "Aucun fichier actif à partir duquel migrer",
     "migrateSelectionNoTargets": "Aucun autre fichier de tableau disponible",
@@ -608,6 +609,8 @@
     "fieldBaseName": "Champ"
   },
   "tablePersistence": {
+    "changed": "La note a changé. Rouvrez-la avant de la convertir.",
+    "conflictCopy": "La note a été modifiée ailleurs. Vos modifications du tableau ont été enregistrées dans {{path}}.",
     "saveFailed": "Impossible d'enregistrer, consultez les journaux de la console"
   },
   "tableViewInteractions": {

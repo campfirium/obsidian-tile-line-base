@@ -202,6 +202,7 @@ import { extractFrontmatter } from './MarkdownFrontmatter';
 		}
 		return;
 	}
+	view.persistenceService.captureNoteBaseline(file, content);
 	view.blocks = parsedBlocks;
 	const schemaResult = view.schemaBuilder.buildSchema(view.blocks, columnConfigs ?? null);
 	view.dataStore.initialise(schemaResult, columnConfigs ?? null, {

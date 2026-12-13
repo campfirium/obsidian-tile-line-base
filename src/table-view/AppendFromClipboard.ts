@@ -43,9 +43,10 @@ export async function appendTextFromClipboardToFile(options: AppendClipboardOpti
 		}
 	}
 
-	const nextContent = appendToMarkdownEnd(currentContent, normalizedText);
-	options.markSelfMutation(targetFile);
-	await options.app.vault.modify(targetFile, nextContent);
+	const nextContent = await options.app.vault.process(targetFile, current => {
+		options.markSelfMutation(targetFile);
+		return appendToMarkdownEnd(current, normalizedText);
+	});
 	options.replaceConversionBaseline(nextContent);
 	new Notice(t('appendClipboard.successNotice'));
 	return nextContent;

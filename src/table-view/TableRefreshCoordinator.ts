@@ -184,6 +184,15 @@ export class TableRefreshCoordinator {
 		return set.size > 1;
 	}
 
+	deferExternalRefresh(): void {
+		this.deferredExternalRefresh = mergeContext(this.deferredExternalRefresh, {
+			source: "external",
+			structural: true,
+			reason: "vault-modify",
+			immediate: true
+		});
+	}
+
 	handleVaultModify(file: TFile): void {
 		if (!this.trackedPathKey || normalisePath(file.path) !== this.trackedPathKey) {
 			return;
@@ -196,12 +205,7 @@ export class TableRefreshCoordinator {
 		if (this.view.persistenceService?.hasPendingSave?.()) {
 			// Avoid blowing away in-memory edits if another view modifies the file first.
 			this.logger.warn("Deferring refresh due to pending save", { file: file.path });
-			this.deferredExternalRefresh = mergeContext(this.deferredExternalRefresh, {
-				source: "external",
-				structural: true,
-				reason: "vault-modify",
-				immediate: true
-			});
+			this.deferExternalRefresh();
 			return;
 		}
 		this.requestRefresh({
@@ -319,7 +323,7 @@ export class TableRefreshCoordinator {
 			this.deferredExternalRefresh = null;
 			return;
 		}
-		if (!this.deferredExternalRefresh) {
+		if (this.view.persistenceService?.hasPendingSave() || !this.deferredExternalRefresh) {
 			return;
 		}
 		const context = this.deferredExternalRefresh;
@@ -333,6 +337,10 @@ export class TableRefreshCoordinator {
 		}
 		const context = this.pendingContext;
 		this.pendingContext = null;
+		if (context.source === "external" && this.view.persistenceService?.hasPendingSave()) {
+			this.deferredExternalRefresh = mergeContext(this.deferredExternalRefresh, context);
+			return;
+		}
 		this.logger.debug("Executing refresh", {
 			file: this.view.file?.path ?? null,
 			reason: context.reason ?? null,

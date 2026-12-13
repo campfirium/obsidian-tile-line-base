@@ -529,6 +529,7 @@
     "migrateSelectionCopySuccess": "已将 {{count}} 行复制到「{{fileName}}」",
     "migrateSelectionCopyMergeSuccess": "已将 {{count}} 行复制并合并到「{{fileName}}」",
     "migrateSelectionMergeSuccess": "已将 {{count}} 行合并到「{{fileName}}」",
+    "migrateSelectionChanged": "移动过程中源文件或目标文件发生了变化。源文件中的行已保留，请检查新文件。",
     "migrateSelectionFailed": "迁移选区失败",
     "migrateSelectionNoFile": "没有可迁移的活动文件",
     "migrateSelectionNoTargets": "没有可用的其他表格文件",
@@ -604,6 +605,8 @@
     "fieldBaseName": "字段"
   },
   "tablePersistence": {
+    "changed": "笔记已更改，请重新打开后再转换。",
+    "conflictCopy": "笔记已在其他地方修改。你的表格编辑已另存到 {{path}}。",
     "saveFailed": "保存失败，请查看控制台日志"
   },
   "tableViewInteractions": {

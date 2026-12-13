@@ -46,7 +46,7 @@ export function renderContentSettingsEditor(options: ContentEditorOptions): Cont
 		const InputCtor = ownerDoc.defaultView?.HTMLInputElement;
 		const TextAreaCtor = ownerDoc.defaultView?.HTMLTextAreaElement;
 		if (active && root.contains(active)) {
-			if ((InputCtor && active.instanceOf(InputCtor)) || (TextAreaCtor && active.instanceOf(TextAreaCtor))) {
+			if ((InputCtor && active instanceof InputCtor) || (TextAreaCtor && active instanceof TextAreaCtor)) {
 				return active;
 			}
 		}

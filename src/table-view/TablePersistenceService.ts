@@ -20,6 +20,7 @@ import type { SlideViewConfig } from '../types/slide';
 import { isDefaultSlideViewConfig, normalizeSlideViewConfig } from '../types/slide';
 import { buildConfigCalloutBlock, hasConfigBlock, stripExistingConfigBlock } from './config/ConfigBlockIO';
 
+import { NoteChangedError, sameNoteBody } from './NoteEdits';
 import { mergeConfigEdits, runConfigOperation } from './config/ConfigOperations';
 
 const logger = getLogger('table-view:persistence');
@@ -56,6 +57,7 @@ interface TablePersistenceDeps {
 	getGlobalSlideConfig?: () => SlideViewConfig | null;
 	getGlobalGalleryConfig?: () => SlideViewConfig | null;
 	markSelfMutation?: (file: TFile) => void;
+	onConflict?: () => void;
 	replaceConversionBaseline?: (content: string) => void;
 	shouldAllowSave?: () => boolean;
 	onSaveSettled?: () => void;
@@ -67,6 +69,8 @@ interface TablePersistenceDeps {
  */
 export class TablePersistenceService {
 	private saveTimeout: number | null = null;
+	private noteBaseline: { file: TFile; content: string } | null = null;
+	private failedSaveFile: TFile | null = null;
 	private pendingSave = false;
 	private saveTask: Promise<void> | null = null;
 	private saveVersion = 0;
@@ -82,6 +86,11 @@ export class TablePersistenceService {
 			return null;
 		}
 		return this.deps.configManager.load(file);
+	}
+
+	captureNoteBaseline(file: TFile, content: string): void {
+		this.noteBaseline = { file, content };
+		this.failedSaveFile = null;
 	}
 
 	scheduleSave(): void {
@@ -120,7 +129,8 @@ export class TablePersistenceService {
 	}
 
 	hasPendingSave(): boolean {
-		return this.pendingSave || this.saveTask !== null || this.configTasks.size > 0;
+		return this.pendingSave || this.saveTask !== null || this.configTasks.size > 0 ||
+			(this.failedSaveFile !== null && this.failedSaveFile === this.deps.getFile());
 	}
 
 	async save(): Promise<void> {
@@ -189,10 +199,33 @@ export class TablePersistenceService {
 				if (this.disposed || file.path !== path || this.deps.getFile() !== targetFile ||
 					this.deps.app.vault.getAbstractFileByPath(targetFile.path) !== targetFile) return;
 				const nextContent = this.buildPersistedContent(markdown, configPayload, this.shouldPersistConfigBlockInNote());
-				await this.deps.app.vault.process(targetFile, current => {
-					if (current !== nextContent) this.deps.markSelfMutation?.(targetFile);
-					return nextContent;
-				});
+				const baseline = this.noteBaseline;
+				let externalContent = '';
+				try {
+					await this.deps.app.vault.process(targetFile, current => {
+						if (current === nextContent) return current;
+						if (baseline?.file !== file || !sameNoteBody(current, baseline.content)) {
+							externalContent = current;
+							throw new NoteChangedError();
+						}
+						this.deps.markSelfMutation?.(targetFile);
+						return nextContent;
+					});
+				} catch (error) {
+					if (!(error instanceof NoteChangedError)) throw error;
+					if (version !== this.saveVersion) return;
+					const copyPath = path.replace(/\.md$/i, '') + ' (conflict ' + Date.now() + ').md';
+					await this.deps.app.vault.create(copyPath, nextContent);
+					new Notice(t('tablePersistence.conflictCopy', { path: copyPath }), 12000);
+					if (version === this.saveVersion && this.deps.getFile() === file && !this.disposed) {
+						this.failedSaveFile = null;
+						this.deps.replaceConversionBaseline?.(externalContent);
+						this.deps.onConflict?.();
+					}
+					return;
+				}
+				// The next queued edit must compare against our write even while still dirty.
+				this.captureNoteBaseline(file, nextContent);
 				await this.saveConfigState(targetFile, configPayload);
 				await this.deps.configManager.acknowledgeContent(targetFile, nextContent);
 				// Replacing the baseline clears the session's dirty flag, so only the
@@ -203,6 +236,8 @@ export class TablePersistenceService {
 				}
 			});
 		} catch (error) {
+			// Keep external refreshes deferred until the next edit or an explicit flush succeeds.
+			this.failedSaveFile = file;
 			logger.error('Failed to save file', error);
 			new Notice(t('tablePersistence.saveFailed'));
 		}

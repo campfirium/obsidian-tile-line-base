@@ -32,6 +32,7 @@ async function verifySave(phase, flushImmediately) {
 	const gate = deferred();
 	let blocked = false;
 	let content = 'first edit';
+	let disk = '';
 	let dirty = true;
 	const writes = [];
 	const baselines = [];
@@ -45,7 +46,7 @@ async function verifySave(phase, flushImmediately) {
 	const service = new TablePersistenceService({
 		app: { vault: {
 			getAbstractFileByPath: () => file,
-			process: async (_, change) => { await pause('modify'); writes.push(change('')); }
+			process: async (_, change) => { await pause('modify'); disk = change(disk); writes.push(disk); }
 		} },
 		getFile: () => file,
 		dataStore: { blocksToMarkdown: () => content },
@@ -56,6 +57,7 @@ async function verifySave(phase, flushImmediately) {
 		getSaveDelayMs: () => 5
 	});
 	service.getConfigPayload = () => ({});
+	service.captureNoteBaseline(file, disk);
 	const first = service.save();
 	await entered.promise;
 	content = 'second edit';
@@ -155,7 +157,184 @@ function verifyLongText() {
 	for (let i = 0; i < 3; i++) assert.equal(resolveDirectImage('![alt](https://example.com/render?id=1)'), '![alt](https://example.com/render?id=1)');
 }
 
+function verifySectionOffsets() {
+	const { extractFrontmatter } = require('../../src/table-view/MarkdownFrontmatter');
+	const { MarkdownBlockParser } = require('../../src/table-view/MarkdownBlockParser');
+	const { replaceMalformedSections, requireUnchangedNote, NoteChangedError } = require('../../src/table-view/NoteEdits');
+	for (const newline of ['\n', '\r\n']) {
+		for (const prefix of ['', ['---', 'tags: [keep]', '---', '', ''].join(newline)]) {
+			const content = prefix + ['## broken', '## name: Alice', '## invalid'].join(newline);
+			const parsed = new MarkdownBlockParser().parseH2(extractFrontmatter(content).body);
+			assert.equal(replaceMalformedSections(content, parsed.invalidSections.map(section => ({ section, text: section.text }))), content);
+			const edits = parsed.invalidSections.map((section, i) => ({ section, text: i ? '' : '## name: Bob' }));
+			assert.equal(replaceMalformedSections(content, edits), prefix + ['## name: Bob', '## name: Alice', ''].join(newline));
+			assert.throws(() => requireUnchangedNote('new' + content, content), NoteChangedError);
+		}
+	}
+}
+
+async function verifyConcurrentNotes() {
+	const { buildConfigCalloutBlock } = require('../../src/table-view/config/ConfigBlockIO');
+	const { appendTextFromClipboardToFile } = require('../../src/table-view/AppendFromClipboard');
+	const file = new TFile();
+	const copies = [];
+	const original = '## name: Alice\n';
+	let disk = original;
+	const { TableRefreshCoordinator } = require('../../src/table-view/TableRefreshCoordinator');
+	const leaf = {};
+	let renders = 0;
+	const view = { leaf, app: { workspace: { getMostRecentLeaf: () => leaf } }, render: async () => { renders++; } };
+	const coordinator = new TableRefreshCoordinator(view);
+	coordinator.setTrackedFile(file);
+	const vault = {
+		getAbstractFileByPath: () => file,
+		read: async () => disk,
+		process: async (_, change) => (disk = change(disk)),
+		create: async (path, data) => copies.push({ path, data })
+	};
+	const service = new TablePersistenceService({
+		app: { vault }, getFile: () => file, getBackupManager: () => null,
+		dataStore: { blocksToMarkdown: () => '## name: Bob' },
+		configManager: { save: async () => {}, acknowledgeContent: async () => {} },
+		onConflict: () => coordinator.deferExternalRefresh(),
+		onSaveSettled: () => coordinator.handleSaveSettled()
+	});
+	service.getConfigPayload = () => ({});
+	service.captureNoteBaseline(file, original);
+	disk += '\n' + buildConfigCalloutBlock({}) + '\n';
+	await service.save();
+	assert.equal(disk, '## name: Bob\n');
+	assert.equal(copies.length, 0);
+	view.persistenceService = service;
+	disk = '## name: Carol\n';
+	const create = vault.create;
+	vault.create = async () => { throw new Error('simulated conflict copy failure'); };
+	coordinator.handleVaultModify(file);
+	service.scheduleSave();
+	coordinator.flushPendingRefresh();
+	assert.equal(renders, 0);
+	await service.save();
+	assert.equal(renders, 0);
+	assert.equal(service.hasPendingSave(), true);
+	assert.equal(copies.length, 0);
+	assert.equal(disk, '## name: Carol\n');
+	vault.create = create;
+	await service.save();
+	assert.equal(disk, '## name: Carol\n');
+	assert.equal(copies.length, 1);
+	assert.match(copies[0].path, /^audit \(conflict \d+\)\.md$/);
+	assert.equal(copies[0].data, '## name: Bob\n');
+	assert.equal(renders, 1);
+	assert.equal(service.hasPendingSave(), false);
+	coordinator.dispose();
+	service.dispose();
+	await appendTextFromClipboardToFile({
+		app: { vault }, file, text: '## name: Eve',
+		getBackupManager: () => ({ ensureBackup: async () => { disk += '## name: Dan\n'; } }),
+		markSelfMutation() {}, replaceConversionBaseline() {}
+	});
+	assert.equal(disk, '## name: Carol\n## name: Dan\n\n## name: Eve\n');
+}
+
+function verifyOrderHistory() {
+	const { TableHistoryManager } = require('../../src/table-view/TableHistoryManager');
+	const blocks = Array.from({ length: 100 }, (_, i) => ({ title: String(i), data: { value: String(i) } }));
+	const original = blocks.slice();
+	const history = new TableHistoryManager({ dataStore: { getBlocks: () => blocks }, markUserMutation() {} });
+	let count = 0;
+	const snapshot = history.snapshotBlock.bind(history);
+	history.snapshotBlock = block => { count++; return snapshot(block); };
+	history.applyRowOrderChange(original.slice().reverse());
+	assert.equal(count, blocks.length);
+	assert.equal(blocks[0], original[99]);
+	blocks[0] = { ...blocks[0] };
+	history.undo();
+	assert.deepEqual(blocks, original);
+	history.redo();
+	assert.deepEqual(blocks, original.slice().reverse());
+}
+
+async function verifyRowMigration() {
+	const { RowMigrationController } = require('../../src/table-view/RowMigrationController');
+	const { RowInteractionController } = require('../../src/table-view/RowInteractionController');
+	const { TableHistoryManager } = require('../../src/table-view/TableHistoryManager');
+	const { TableDataStore } = require('../../src/table-view/TableDataStore');
+	const { SchemaBuilder } = require('../../src/table-view/SchemaBuilder');
+	const { MarkdownBlockParser } = require('../../src/table-view/MarkdownBlockParser');
+	const load = blocks => {
+		const store = new TableDataStore({});
+		store.initialise(new SchemaBuilder().buildSchema(blocks, null), null);
+		return store;
+	};
+	for (const scenario of ['parent', 'overlap', 'child', 'copy', 'failed', 'switch', 'edit', 'new-child', 'target-edit']) {
+		const row = (name, parentEntryId = '') => ({
+			title: name, data: { name, entryId: name, parentEntryId, collapsed: String(name === 'A'), note: name === 'B' ? 'one\ntwo' : '' }
+		});
+		const dataStore = load([row('A'), row('B', 'A'), row('C'), row('D', 'A')]);
+		const file = new TFile();
+		file.basename = 'audit';
+		let current = file;
+		let saved = false;
+		let output = '';
+		const history = new TableHistoryManager({ dataStore, markUserMutation() {} });
+		const rowInteraction = new RowInteractionController({
+			dataStore, getSchema: () => dataStore.getSchema(), history,
+			refreshGridData() {}, focusRow() {}, scheduleSave() { saved = true; }
+		});
+		const target = new TFile();
+		target.path = 'audit selection.md';
+		const vault = {
+			getAbstractFileByPath: path => path === file.path ? file : output ? target : null,
+			create: async (_, text) => {
+				if (scenario === 'failed') throw new Error('simulated creation failure');
+				output = text;
+				if (scenario === 'switch') current = new TFile();
+				if (scenario === 'edit') dataStore.getBlocks()[1].data.note = 'changed';
+				if (scenario === 'new-child') dataStore.getBlocks().push(row('E', 'A'));
+				return target;
+			},
+			read: async () => scenario === 'target-edit' ? output + 'changed' : output
+		};
+		const controller = new RowMigrationController({
+			app: { vault, fileManager: { trashFile: async () => { output = ''; } } },
+			dataStore, rowInteraction, persistence: { getConfigPayload: () => ({}) }, getCurrentFile: () => current
+		});
+		if (scenario === 'copy') await controller.copySelectionToNewFile([0]);
+		else await controller.moveSelectionToNewFile(scenario === 'overlap' ? [1, 0, 1] : scenario === 'child' ? [1] : [0]);
+		const names = store => store.getBlocks().map(block => block.data.name);
+		const moved = ['parent', 'overlap', 'child'].includes(scenario);
+		assert.equal(saved, moved, scenario);
+		assert.deepEqual(names(dataStore), scenario === 'child' ? ['A', 'C', 'D'] : moved ? ['C'] :
+			scenario === 'new-child' ? ['A', 'B', 'C', 'D', 'E'] : ['A', 'B', 'C', 'D'], scenario);
+		if (moved) {
+			const remaining = names(dataStore);
+			history.undo();
+			assert.deepEqual(names(dataStore), ['A', 'B', 'C', 'D']);
+			history.redo();
+			assert.deepEqual(names(dataStore), remaining);
+		}
+		if (!moved && scenario !== 'copy') continue;
+		if (moved) assert.equal(output.split('one\ntwo').length, 2);
+		if (scenario === 'child') assert.ok(!output.includes('"parentEntryId":"A"'));
+		const parsed = new MarkdownBlockParser().parseH2(output);
+		assert.deepEqual(parsed.invalidSections, []);
+		assert.deepEqual(parsed.straySections, []);
+		const destination = load(parsed.blocks);
+		assert.deepEqual(names(destination), scenario === 'copy' ? ['A'] : scenario === 'child' ? ['B'] : ['A', 'B', 'D'], scenario);
+		if (scenario === 'parent' || scenario === 'overlap') {
+			assert.deepEqual(destination.getBlocks().map(block => block.data.parentEntryId), ['', 'A', 'A']);
+			assert.equal(destination.getBlocks()[0].data.collapsed, 'true');
+			assert.equal(destination.getBlocks()[1].data.note, 'one\ntwo');
+		}
+	}
+	console.log('PASS row migration, hidden children, overlapping selection and interrupted moves');
+}
+
 async function main() {
+	await verifyRowMigration();
+	verifySectionOffsets();
+	verifyOrderHistory();
+	await verifyConcurrentNotes();
 	verifyBackupPaths();
 	await verifyBackupAdapterBoundary();
 	verifyLinkCompatibility();

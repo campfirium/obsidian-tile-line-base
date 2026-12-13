@@ -93,6 +93,8 @@ Quickly transform text blocks into valid TileLineBase records. Define simple pat
 
 #### Seamless Obsidian Integration
 
+Moving a parent row to a new file includes all its children, even when collapsed or filtered out. Copying includes only the selected rows.
+
 Records can move flexibly across different table notes or be converted into **standalone Obsidian notes**; table notes can also be **migrated across Vaults** with all configurations intact.
 
 #### Easy Spreadsheet Sync
@@ -107,7 +109,7 @@ Uses a **clear, self-contained plain-text format** that can interact seamlessly 
 
 *   **Isolation:** The plugin **only** processes the specific file where you switch to the TileLineBase view. It never scans your other notes.
 *   **Decoupling:** Your data stays in the `.md` file. View settings stay in the plugin. Your notes remain standard Markdown, even if you uninstall the plugin.
-*   **Protection:** Built-in auto-backup keeps a history of file snapshots, preventing accidental data loss.
+*   **Protection:** Auto-backup keeps a history of file snapshots. If the note body changes elsewhere before your table edits are saved, TileLineBase keeps the original note and saves your edits in a separate Markdown file in the same folder. The notice shows the copy’s path.
 
 ## Installation
 

@@ -464,6 +464,7 @@
     "nameEmptyError": "列名は必須です",
     "nameReservedError": "列名はシステムで予約されています",
     "nameExistsError": "列名がすでに存在します",
+    "nameFormatError": "列名にコロンを含めたり、リスト、引用、見出し、表の行と同じ書式で始めたりすることはできません",
     "renameFailed": "列の名前変更に失敗しました: {{target}}",
     "duplicateFailed": "列の複製に失敗しました。後でもう一度お試しください",
     "duplicateSuccess": "列を複製しました: {{name}}",

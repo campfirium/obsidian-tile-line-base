@@ -464,6 +464,7 @@
     "nameEmptyError": "Spaltenname darf nicht leer sein",
     "nameReservedError": "Spaltenname ist systemreserviert",
     "nameExistsError": "Spaltenname ist bereits vorhanden",
+    "nameFormatError": "Spaltenname darf keinen Doppelpunkt enthalten und nicht wie eine Liste, ein Zitat, eine Überschrift oder eine Tabellenzeile beginnen",
     "renameFailed": "Spalte konnte nicht umbenannt werden: {{target}}",
     "duplicateFailed": "Spalte konnte nicht dupliziert werden, bitte später erneut versuchen",
     "duplicateSuccess": "Spalte dupliziert: {{name}}",

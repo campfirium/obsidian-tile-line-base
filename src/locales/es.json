@@ -464,6 +464,7 @@
     "nameEmptyError": "El nombre de la columna no puede estar vacío",
     "nameReservedError": "El nombre de la columna está reservado por el sistema",
     "nameExistsError": "El nombre de la columna ya existe",
+    "nameFormatError": "El nombre de la columna no puede contener dos puntos ni empezar como una lista, cita, encabezado o fila de tabla",
     "renameFailed": "No se pudo renombrar la columna: {{target}}",
     "duplicateFailed": "No se pudo duplicar la columna, inténtalo de nuevo más tarde",
     "duplicateSuccess": "Columna duplicada: {{name}}",

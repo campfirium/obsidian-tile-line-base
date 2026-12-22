@@ -464,6 +464,7 @@
     "nameEmptyError": "열 이름은 비워둘 수 없습니다",
     "nameReservedError": "열 이름이 시스템에 예약되어 있습니다",
     "nameExistsError": "열 이름이 이미 존재합니다",
+    "nameFormatError": "열 이름에는 콜론을 사용할 수 없으며 목록, 인용, 제목 또는 표 행 형식으로 시작할 수 없습니다",
     "renameFailed": "열 이름을 바꾸지 못했습니다: {{target}}",
     "duplicateFailed": "열을 복제하지 못했습니다. 잠시 후 다시 시도하세요",
     "duplicateSuccess": "열을 복제했습니다: {{name}}",

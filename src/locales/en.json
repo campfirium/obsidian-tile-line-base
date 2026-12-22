@@ -466,6 +466,7 @@
     "nameEmptyError": "Column name cannot be empty",
     "nameReservedError": "Column name is reserved by the system",
     "nameExistsError": "Column name already exists",
+    "nameFormatError": "Column name cannot contain a colon or start like a list, quote, heading or table row",
     "renameFailed": "Failed to rename column: {{target}}",
     "duplicateFailed": "Failed to duplicate column, please try again later",
     "duplicateSuccess": "Duplicated column: {{name}}",

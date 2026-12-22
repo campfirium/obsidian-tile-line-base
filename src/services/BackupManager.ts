@@ -22,12 +22,14 @@ import { BUCKET_RULES, collectCandidates, resolveCategory, selectBucket } from '
 import { migrateLegacyEntry } from './backupMigration';
 import { computeBackupHash } from './backupHash';
 import { parseBackupIndex } from './backupIndexParser';
+import { listUnindexedBackups, matchBackupEntry } from './backupRecovery';
 import { computeChangeSummary } from './backupPreview';
 
 const logger = getLogger('service:backup');
 
 const BACKUP_DIR_NAME = 'backups';
 const INDEX_FILE_NAME = 'index.json';
+const DAMAGED_INDEX_FILE_NAME = 'index.damaged.json';
 const BACKUP_EXTENSION = '.tlbkp';
 const INDEX_VERSION = 1;
 const LATEST_KEEP_COUNT = 3;
@@ -49,6 +51,7 @@ export class BackupManager {
 	private readonly indexPath: string;
 	private readonly encoder = new TextEncoder();
 	private index: BackupIndex = { version: INDEX_VERSION, totalSize: 0, files: {} };
+	private unindexedFiles = new Set<string>();
 	private queue: Promise<void> = Promise.resolve();
 	private initialized = false;
 	private initPromise: Promise<void> | null = null;
@@ -76,6 +79,7 @@ export class BackupManager {
 				if (reconciled) {
 					await this.persistIndex();
 				}
+				await this.findUnindexedFiles();
 				await this.enforceCapacityUnsafe();
 				await this.persistIndex();
 				this.initialized = true;
@@ -107,6 +111,7 @@ export class BackupManager {
 			return false;
 		}
 		return this.runExclusive(async () => {
+			await this.adoptUnindexedFiles(file.path);
 			const record = this.getOrCreateRecord(file.path);
 			if (record.entries.some((entry) => entry.isInitial)) {
 				logger.debug('Initial backup already exists, skip ensureInitialBackup', { path: file.path });
@@ -119,7 +124,7 @@ export class BackupManager {
 		await this.initialize();
 		const filePath = typeof file === 'string' ? file : file.path;
 		return this.runExclusive(async () => {
-			await Promise.resolve();
+			await this.adoptUnindexedFiles(filePath);
 			const record = this.index.files[filePath];
 			if (!record) {
 				return [];
@@ -140,6 +145,7 @@ export class BackupManager {
 	async restoreBackup(file: TFile, entryId: string): Promise<void> {
 		await this.initialize();
 		await this.runExclusive(async () => {
+			await this.adoptUnindexedFiles(file.path);
 			const record = this.index.files[file.path];
 			if (!record) {
 				throw new Error(`No backups found for ${file.path}`);
@@ -168,6 +174,7 @@ export class BackupManager {
 	async readBackupContent(file: TFile, entryId: string): Promise<string> {
 		await this.initialize();
 		return this.runExclusive(async () => {
+			await this.adoptUnindexedFiles(file.path);
 			const record = this.index.files[file.path];
 			if (!record) {
 				throw new Error(`No backups found for ${file.path}`);
@@ -185,6 +192,42 @@ export class BackupManager {
 			}
 		});
 	}
+	/** Backup file names depend on the note path, so a renamed note must take its files along. */
+	async migrateBackups(oldPath: string, newPath: string): Promise<void> {
+		if (oldPath === newPath) {
+			return;
+		}
+		await this.initialize();
+		await this.runExclusive(async () => {
+			await this.adoptUnindexedFiles(oldPath);
+			const source = this.index.files[oldPath];
+			if (!source) {
+				return;
+			}
+			await this.adoptUnindexedFiles(newPath);
+			const target = this.getOrCreateRecord(newPath);
+			for (const entry of [...source.entries]) {
+				const moved = { ...entry };
+				if (target.entries.some((existing) => existing.id === entry.id)) {
+					moved.id = this.generateEntryId(target, entry.createdAt);
+				}
+				try {
+					await this.adapter.rename(this.getEntryPath(oldPath, entry), this.getEntryPath(newPath, moved));
+				} catch (error: unknown) {
+					logger.warn('Failed to move backup entry after note rename', { oldPath, newPath, id: entry.id, error });
+					continue;
+				}
+				source.entries.splice(source.entries.indexOf(entry), 1);
+				source.totalSize -= entry.size;
+				target.entries.push(moved);
+				target.totalSize += entry.size;
+			}
+			target.entries.sort((a, b) => b.createdAt - a.createdAt);
+			if (source.entries.length === 0) delete this.index.files[oldPath];
+			if (target.entries.length === 0) delete this.index.files[newPath];
+			await this.persistIndex();
+		});
+	}
 	async enforceCapacity(): Promise<void> {
 		await this.initialize();
 		await this.runExclusive(async () => {
@@ -199,6 +242,7 @@ export class BackupManager {
 		content: string,
 		options?: { isInitial?: boolean }
 	): Promise<boolean> {
+		await this.adoptUnindexedFiles(filePath);
 		const record = this.getOrCreateRecord(filePath);
 		const encoded = this.encoder.encode(content);
 		const size = encoded.byteLength;
@@ -387,11 +431,13 @@ export class BackupManager {
 		return normalizePath(`${this.backupsDir}/${fileName}`);
 	}
 	private async loadIndex(): Promise<void> {
+		let raw: string | null = null;
 		try {
-			const raw = await this.adapter.read(this.indexPath);
+			raw = await this.adapter.read(this.indexPath);
 			const parsed = parseBackupIndex(raw, INDEX_VERSION);
 			if (!parsed) {
 				logger.warn('Backup index version mismatch, resetting');
+				await this.keepDamagedIndex(raw);
 				this.index = { version: INDEX_VERSION, totalSize: 0, files: {} };
 				return;
 			}
@@ -403,6 +449,53 @@ export class BackupManager {
 			}
 			logger.error('Failed to load backup index', error);
 			this.index = { version: INDEX_VERSION, totalSize: 0, files: {} };
+			if (raw !== null) {
+				await this.keepDamagedIndex(raw);
+			}
+		}
+	}
+	private async keepDamagedIndex(raw: string): Promise<void> {
+		try {
+			await this.adapter.write(normalizePath(`${this.backupsDir}/${DAMAGED_INDEX_FILE_NAME}`), raw);
+		} catch (error: unknown) {
+			logger.warn('Failed to keep a copy of the damaged backup index', error);
+		}
+	}
+	private async findUnindexedFiles(): Promise<void> {
+		const indexed = new Set<string>();
+		for (const [filePath, record] of Object.entries(this.index.files)) {
+			for (const entry of record.entries) {
+				indexed.add(buildBackupFileName(filePath, entry.id, BACKUP_EXTENSION));
+			}
+		}
+		try {
+			this.unindexedFiles = await listUnindexedBackups(this.adapter, this.backupsDir, indexed);
+		} catch (error: unknown) {
+			logger.warn('Failed to list backup files', error);
+		}
+	}
+	private async adoptUnindexedFiles(filePath: string): Promise<void> {
+		let adopted = false;
+		for (const fileName of [...this.unindexedFiles]) {
+			const match = matchBackupEntry(fileName, filePath, BACKUP_EXTENSION);
+			if (!match) continue;
+			this.unindexedFiles.delete(fileName);
+			try {
+				const stat = await this.adapter.stat(normalizePath(`${this.backupsDir}/${fileName}`));
+				if (!stat || stat.type !== 'file') continue;
+				const record = this.getOrCreateRecord(filePath);
+				if (record.entries.some((entry) => entry.id === match.id)) continue;
+				record.entries.push({ ...match, size: stat.size });
+				record.entries.sort((a, b) => b.createdAt - a.createdAt);
+				record.totalSize += stat.size;
+				this.index.totalSize += stat.size;
+				adopted = true;
+			} catch (error: unknown) {
+				logger.warn('Failed to recover backup entry', { fileName, error });
+			}
+		}
+		if (adopted) {
+			await this.persistIndex();
 		}
 	}
 	private async reconcileIndexWithFilesystem(): Promise<boolean> {

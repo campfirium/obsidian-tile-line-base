@@ -294,6 +294,7 @@ export class RowMigrationController {
 					title: block.title,
 
 					data: { ...block.data },
+					codeBlocks: block.codeBlocks,
 
 					collapsedFields: Array.isArray(block.collapsedFields)
 

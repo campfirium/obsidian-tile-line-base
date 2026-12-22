@@ -7,6 +7,7 @@ import type { ColumnLayoutStore } from './ColumnLayoutStore';
 import { ColumnEditorModal, type ColumnEditorResult, type ColumnFieldType } from './ColumnEditorModal';
 import { t } from '../i18n';
 import { PARENT_ENTRY_FIELD } from './entryFields';
+import { isPersistableColumnName } from './columnName';
 
 interface ColumnInteractionDeps {
 	app: App;
@@ -300,6 +301,9 @@ export class ColumnInteractionController {
 			}
 			if (this.getSchema()?.columnNames?.some((item) => item === trimmed)) {
 				return t('columnInteraction.nameExistsError');
+			}
+			if (!isPersistableColumnName(trimmed)) {
+				return t('columnInteraction.nameFormatError');
 			}
 			return null;
 		};

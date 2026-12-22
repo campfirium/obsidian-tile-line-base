@@ -218,6 +218,10 @@ export default class TileLineBasePlugin extends Plugin {
 					.catch((error) => {
 						logger.error('Failed to migrate file-scoped settings after rename', error);
 					});
+				void this.backupManager?.migrateBackups(oldPath, abstractFile.path)
+					.catch((error: unknown) => {
+						logger.error('Failed to migrate backups after rename', error);
+					});
 			})
 		);
 		this.registerEvent(

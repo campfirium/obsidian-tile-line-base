@@ -11,6 +11,7 @@ import type { Schema, SchemaBuildResult } from './SchemaBuilder';
 import { t } from '../i18n';
 import { normalizeParentLinks, syncParentEntryProjection } from './DisplayListBuilder';
 import { isParentEntryProjectionField } from './entryFields';
+import { isPersistableColumnName } from './columnName';
 import {
 	createFormulaState,
 	getFormulaTooltipField as getTooltipFieldInternal,
@@ -215,7 +216,8 @@ export class TableDataStore {
 			data: Object.fromEntries(
 				Object.entries(block.data).filter(([name]) => allowed.has(name))
 			),
-			collapsedFields: []
+			collapsedFields: [],
+			codeBlocks: block.codeBlocks?.filter((codeBlock) => allowed.has(codeBlock.afterField))
 		}));
 		const scopedSchema: Schema = {
 			...this.schema,
@@ -356,6 +358,7 @@ export class TableDataStore {
 
 	renameColumn(oldName: string, newName: string): boolean {
 		if (isParentEntryProjectionField(oldName) || isParentEntryProjectionField(newName)) return false;
+		if (oldName !== newName.trim() && !isPersistableColumnName(newName)) return false;
 		if (!renameColumnInternal(
 			this.schema,
 			this.blocks,
@@ -394,6 +397,8 @@ export class TableDataStore {
 	}
 
 	getFrontmatter(): string | null { return this.frontmatter; }
+
+	getLeadingHeading(): string | null { return this.leadingHeading; }
 
 	getFrontmatterPadding(): string { return this.frontmatterPadding; }
 

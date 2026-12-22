@@ -1,3 +1,5 @@
+import { toPersistableColumnName } from './columnName';
+
 export function countPlaceholders(template: string): number {
 	return (template.match(/\*/g) ?? []).length;
 }
@@ -7,7 +9,8 @@ export function buildColumnNames(placeholderCount: number, columnNames: string[]
 	const count = Math.max(placeholderCount, 1);
 	for (let index = 0; index < count; index++) {
 		const override = (columnNames[index] ?? '').trim();
-		columns.push(override || `Column ${index + 1}`);
+		const fallback = `Column ${index + 1}`;
+		columns.push(override ? toPersistableColumnName(override, fallback) : fallback);
 	}
 	return columns;
 }
@@ -81,5 +84,5 @@ export function buildRegex(
 }
 
 function escapeLiteral(literal: string): string {
-	return literal.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&');
+	return literal.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }

@@ -34,7 +34,8 @@
     "check:release:obsidian": "npm run check:release && npm run lint:obsidian-strict",
     "verify:config-import": "node scripts/dev/verify-config-import.cjs",
     "verify:audit-regressions": "node scripts/dev/verify-audit-regressions.cjs",
-    "verify:behavior": "npm run verify:config-import && npm run verify:audit-regressions && npm run verify:column-service && npm run verify:interaction-controller && npm run verify:lifecycle-manager && npm run verify:csv-security && npm run verify:link-security && npm run verify:slide-image-uri"
+    "verify:content-preservation": "node scripts/dev/verify-content-preservation.cjs",
+    "verify:behavior": "npm run verify:config-import && npm run verify:audit-regressions && npm run verify:content-preservation && npm run verify:column-service && npm run verify:interaction-controller && npm run verify:lifecycle-manager && npm run verify:csv-security && npm run verify:link-security && npm run verify:slide-image-uri"
   },
   "keywords": [
     "obsidian",

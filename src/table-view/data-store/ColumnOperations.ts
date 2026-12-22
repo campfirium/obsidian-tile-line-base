@@ -364,6 +364,10 @@ export function renameColumn(
 			delete block.data[oldName];
 			block.data[trimmed] = value;
 		}
+		if (block.codeBlocks?.some((codeBlock) => codeBlock.afterField === oldName)) {
+			block.codeBlocks = block.codeBlocks.map((codeBlock) =>
+				codeBlock.afterField === oldName ? { ...codeBlock, afterField: trimmed } : codeBlock);
+		}
 	}
 
 	return true;

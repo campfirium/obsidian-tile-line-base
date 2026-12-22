@@ -8,6 +8,7 @@ import { getPluginContext } from '../pluginContext';
 import type { H2Block } from './MarkdownBlockParser';
 import { SchemaBuilder } from './SchemaBuilder';
 import { TableDataStore } from './TableDataStore';
+import { toPersistableColumnName } from './columnName';
 import { TableRefreshCoordinator } from './TableRefreshCoordinator';
 import {
 	DISPLAY_ORDER_FIELD,
@@ -30,6 +31,7 @@ const UTF8_BOM = '\uFEFF';
 const TABLE_FILE_EXTENSION = '.md';
 const HIDDEN_ELEMENT_CLASS = 'tlb-visually-hidden';
 const CSV_FORMULA_PREFIX_PATTERN = /^[\s]*[=+\-@]/u;
+const CSV_ESCAPED_FORMULA_PATTERN = /^'[\s]*[=+\-@]/u;
 
 interface ImportCsvAsNewTableOptions {
 	triggerElement?: HTMLElement | null;
@@ -256,6 +258,11 @@ export function escapeCsvFormulaValue(value: string): string {
 	return `'${value}`;
 }
 
+/** Reverses escapeCsvFormulaValue so exported tables import with their original values. */
+export function unescapeCsvFormulaValue(value: string): string {
+	return CSV_ESCAPED_FORMULA_PATTERN.test(value) ? value.slice(1) : value;
+}
+
 function triggerDownload(view: TableView, content: string, fileName: string): void {
 	const ownerDocument = view.containerEl.ownerDocument ?? activeDocument;
 	const blob = new Blob([UTF8_BOM, content], { type: 'text/csv;charset=utf-8;' });
@@ -282,14 +289,15 @@ function ensureParsedCsv(parsed: ParsedCsv): boolean {
 	return true;
 }
 
-async function applyParsedCsvToView(view: TableView, parsed: ParsedCsv): Promise<void> {
+export async function applyParsedCsvToView(view: TableView, parsed: ParsedCsv): Promise<void> {
 	const blocks = buildBlocksFromCsv(parsed.headers, parsed.rows);
 	const columnConfigs = view.dataStore.getColumnConfigs() ?? null;
 	const schemaResult = view.schemaBuilder.buildSchema(blocks, columnConfigs);
 	view.blocks = schemaResult.blocks;
 	const frontmatter = view.dataStore.getFrontmatter();
 	const frontmatterPadding = view.dataStore.getFrontmatterPadding();
-	view.dataStore.initialise(schemaResult, columnConfigs, { frontmatter, frontmatterPadding });
+	const leadingHeading = view.dataStore.getLeadingHeading();
+	view.dataStore.initialise(schemaResult, columnConfigs, { frontmatter, frontmatterPadding, leadingHeading });
 	view.schema = view.dataStore.getSchema();
 	view.hiddenSortableFields = view.dataStore.getHiddenSortableFields();
 	const dirtyFlags = view.dataStore.consumeDirtyFlags();
@@ -393,7 +401,7 @@ async function openFileInTableView(app: App, file: TFile): Promise<void> {
 	await app.workspace.openLinkText(file.path, '', true);
 }
 
-function parseCsv(content: string): ParsedCsv {
+export function parseCsv(content: string): ParsedCsv {
 	const sanitized = content.length > 0 && content.charCodeAt(0) === 0xfeff ? content.slice(1) : content;
 	const normalized = sanitized.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
 	const rows: string[][] = [];
@@ -402,7 +410,7 @@ function parseCsv(content: string): ParsedCsv {
 	let inQuotes = false;
 
 	const pushValue = () => {
-		currentRow.push(currentValue);
+		currentRow.push(unescapeCsvFormulaValue(currentValue));
 		currentValue = '';
 	};
 
@@ -455,7 +463,8 @@ function dedupeHeaders(rawHeaders: string[]): string[] {
 	for (let index = 0; index < rawHeaders.length; index++) {
 		const original = (rawHeaders[index] ?? '').trim();
 		const isExcluded = EXCLUDED_FIELDS.has(original);
-		const base = original.length > 0 && !isExcluded ? original : `Column ${index + 1}`;
+		const fallback = `Column ${index + 1}`;
+		const base = original.length > 0 && !isExcluded ? toPersistableColumnName(original, fallback) : fallback;
 		let suffix = counter.get(base) ?? 0;
 		let candidate = base;
 		while (headers.includes(candidate)) {

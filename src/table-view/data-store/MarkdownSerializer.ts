@@ -123,6 +123,16 @@ function serializeVisibleColumns(schema: Schema, block: H2Block, hiddenFields: S
 	const lines: string[] = [];
 	let isFirstKey = true;
 	const visibleKeys = getVisibleColumnOrder(schema, block, hiddenFields, isSchemaBlock);
+	const pendingCodeBlocks = [...(block.codeBlocks ?? [])];
+	const pushCodeBlocks = (field?: string) => {
+		for (let index = 0; index < pendingCodeBlocks.length;) {
+			if (field !== undefined && pendingCodeBlocks[index].afterField !== field) {
+				index++;
+				continue;
+			}
+			lines.push(...pendingCodeBlocks.splice(index, 1)[0].text.split('\n'));
+		}
+	};
 
 	for (const key of visibleKeys) {
 		const rawValue = block.data[key] ?? '';
@@ -141,6 +151,7 @@ function serializeVisibleColumns(schema: Schema, block: H2Block, hiddenFields: S
 				lines.push(`${linePrefix}${encoded?.inlineValue ?? ''}`);
 			}
 			isFirstKey = false;
+			pushCodeBlocks(key);
 			continue;
 		}
 
@@ -153,10 +164,13 @@ function serializeVisibleColumns(schema: Schema, block: H2Block, hiddenFields: S
 			} else {
 				lines.push(`${linePrefix}${encoded?.inlineValue ?? ''}`);
 			}
-		} else if (isSchemaBlock) {
+		} else if (isSchemaBlock || pendingCodeBlocks.some((codeBlock) => codeBlock.afterField === key)) {
 			lines.push(linePrefix);
 		}
+		pushCodeBlocks(key);
 	}
+	// Blocks whose field is hidden or deleted still belong to this row.
+	pushCodeBlocks();
 
 	return lines;
 }

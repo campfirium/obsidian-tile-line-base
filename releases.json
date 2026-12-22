@@ -332,5 +332,20 @@
       "Moving a parent row to a new file now includes all its child rows, even when collapsed or filtered out."
     ],
     "changed": []
+  },
+  "0.9.25": {
+    "date": "2026-12-22",
+    "info": "",
+    "new": [],
+    "improved": [
+      "Backups now stay with a note when you rename it, and can be recovered if the backup index is damaged."
+    ],
+    "fixed": [
+      "Code blocks, repeated fields and top-level headings are no longer lost when you save a table or import a CSV file.",
+      "Column names containing colons or other conflicting characters no longer shift values into the wrong column.",
+      "Negative numbers and similar values stay unchanged when you export to CSV and import again.",
+      "Conversion templates now work with brackets, vertical bars and other special symbols."
+    ],
+    "changed": []
   }
 }

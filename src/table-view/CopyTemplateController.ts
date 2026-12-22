@@ -269,7 +269,8 @@ export class CopyTemplateController {
 		}
 		const merged: H2Block = {
 			title: block.title,
-			data: { ...block.data }
+			data: { ...block.data },
+			codeBlocks: block.codeBlocks
 		};
 		for (const field of schema.columnNames) {
 			if (row[field] !== undefined && row[field] !== null) {

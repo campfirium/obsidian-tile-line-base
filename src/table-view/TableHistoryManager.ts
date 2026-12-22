@@ -34,6 +34,7 @@ interface RowDeletionHistoryOptions {
 export interface BlockSnapshot {
 	title: string;
 	data: Record<string, string>;
+	codeBlocks?: H2Block['codeBlocks'];
 }
 
 export interface HistoryFocusOptions {
@@ -419,10 +420,7 @@ export class TableHistoryManager {
 	}
 
 	snapshotBlock(block: H2Block): BlockSnapshot {
-		return {
-			title: block.title,
-			data: { ...block.data }
-		};
+		return copyBlockContent(block);
 	}
 
 	private buildDefaultCellFocus(entries: CellChangeEntry[]): FocusTarget {
@@ -581,18 +579,20 @@ export class TableHistoryManager {
 	}
 }
 
-function materializeSnapshot(snapshot: BlockSnapshot): H2Block {
+function copyBlockContent(source: BlockSnapshot): BlockSnapshot {
 	return {
-		title: snapshot.title,
-		data: { ...snapshot.data }
+		title: source.title,
+		data: { ...source.data },
+		...(source.codeBlocks ? { codeBlocks: source.codeBlocks } : {})
 	};
 }
 
+function materializeSnapshot(snapshot: BlockSnapshot): H2Block {
+	return copyBlockContent(snapshot);
+}
+
 function cloneSnapshot(snapshot: BlockSnapshot): BlockSnapshot {
-	return {
-		title: snapshot.title,
-		data: { ...snapshot.data }
-	};
+	return copyBlockContent(snapshot);
 }
 
 function findBlockIndexBySnapshot(blocks: H2Block[], snapshot: BlockSnapshot): number {

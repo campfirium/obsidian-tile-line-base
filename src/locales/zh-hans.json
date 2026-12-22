@@ -464,6 +464,7 @@
     "nameEmptyError": "列名不能为空",
     "nameReservedError": "列名已被系统保留",
     "nameExistsError": "列名已存在",
+    "nameFormatError": "列名不能包含冒号，也不能以列表、引用、标题或表格行的格式开头",
     "renameFailed": "重命名列失败：{{target}}",
     "duplicateFailed": "复制列失败，请稍后再试",
     "duplicateSuccess": "已复制列：{{name}}",

@@ -1,3 +1,5 @@
+import { consumeCodeFence } from './CodeFence';
+
 export type InvalidSectionReason = 'missingColon' | 'invalidField';
 
 export function resolveColonIndex(text: string): number {
@@ -62,13 +64,14 @@ export function buildInvalidSection(
 	reason: InvalidSectionReason;
 } {
 	let endIndex = headingIndex;
-	let probeInCodeBlock = false;
 	for (let i = headingIndex + 1; i < lines.length; i++) {
-		const trimmed = lines[i].trim();
-		if (trimmed.startsWith('```')) {
-			probeInCodeBlock = !probeInCodeBlock;
+		const codeFence = consumeCodeFence(lines, i);
+		if (codeFence) {
+			i = codeFence.endIndex;
+			endIndex = i;
+			continue;
 		}
-		if (!probeInCodeBlock && /^##(?!#)/.test(trimmed)) {
+		if (/^##(?!#)/.test(lines[i].trim())) {
 			break;
 		}
 		endIndex = i;

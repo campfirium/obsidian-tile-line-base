@@ -464,6 +464,7 @@
     "nameEmptyError": "Nazwa kolumny nie może być pusta",
     "nameReservedError": "Nazwa kolumny jest zarezerwowana przez system",
     "nameExistsError": "Nazwa kolumny już istnieje",
+    "nameFormatError": "Nazwa kolumny nie może zawierać dwukropka ani zaczynać się jak lista, cytat, nagłówek lub wiersz tabeli",
     "renameFailed": "Nie udało się zmienić nazwy kolumny: {{target}}",
     "duplicateFailed": "Nie udało się zduplikować kolumny, spróbuj ponownie później",
     "duplicateSuccess": "Zduplikowano kolumnę: {{name}}",

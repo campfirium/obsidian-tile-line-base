@@ -13,7 +13,8 @@ import {
 	COLLAPSED_COMMENT_KEY
 } from './collapsed/CollapsedFieldCodec';
 import { consumeTildeFencedBlock, isTildeFenceMarker } from './MultilineFieldCodec';
-import { normalizeEntryFieldName } from './entryFields';
+import { HIDDEN_ENTRY_FIELD_SET, isParentEntryProjectionField, normalizeEntryFieldName } from './entryFields';
+import { consumeCodeFence, type PreservedCodeBlock } from './CodeFence';
 export type ColumnFieldDisplayType = 'text' | 'number' | 'date' | 'time' | 'image';
 export interface ColumnConfig {
 	name: string;
@@ -30,6 +31,7 @@ export interface H2Block {
 	title: string;
 	data: Record<string, string>;
 	collapsedFields?: CollapsedFieldEntry[];
+	codeBlocks?: PreservedCodeBlock[];
 }
 export interface InvalidH2Section {
 	startLine: number;
@@ -49,7 +51,21 @@ const COLLAPSED_COMMENT_PREFIX = new RegExp(`^<!--\\s*${COLLAPSED_COMMENT_KEY.re
 const LIST_OR_QUOTE_PREFIX = /^(?:[-*+]\s|\d+\.\s|>\s?)/;
 const HEADING_PREFIX = /^#{1,6}\s/;
 const TABLE_ROW_PREFIX = /^\|/;
+const COLUMN_CONFIG_FENCE = /^(?:tlb|tilelinebase)$/i;
 function stripCarriageReturn(line: string): string { return line.endsWith('\r') ? line.slice(0, -1) : line; }
+
+/** A field repeated within one row keeps every distinct value as a multi-line cell instead of only the last one. */
+function assignField(data: Record<string, string>, key: string, value: string): void {
+	const existing = Object.prototype.hasOwnProperty.call(data, key) ? data[key] : '';
+	if (existing.trim().length === 0 || HIDDEN_ENTRY_FIELD_SET.has(key) || isParentEntryProjectionField(key)) {
+		data[key] = value;
+		return;
+	}
+	if (value.trim().length > 0 && value !== existing) {
+		data[key] = `${existing}\n${value}`;
+	}
+}
+
 export class MarkdownBlockParser {
 	parseHeaderConfig(content: string): ColumnConfig[] | null {
 		const blockRegex = /```(?:tlb|tilelinebase)\s*\n([\s\S]*?)\n```/gi;
@@ -81,10 +97,11 @@ export class MarkdownBlockParser {
 	parseH2(content: string): H2ParseResult {
 		const lines = content.split('\n');
 		const blocks: H2Block[] = []; const straySections: StrayContentSection[] = []; const invalidSections: InvalidH2Section[] = [];
-		let leadingHeading: string | null = null;
+		// The first H1 plus any code blocks that appear before the first row.
+		const leadingSections: string[] = [];
 		let currentBlock: H2Block | null = null;
 		let currentBlockStartLine = -1;
-		let inCodeBlock = false;
+		let lastField = '';
 		let strayStart = -1;
 		let strayBuffer: string[] = [];
 		let skipUntil = -1;
@@ -107,21 +124,29 @@ export class MarkdownBlockParser {
 			if (isRuntimeConfigLine(trimmed)) {
 				continue;
 			}
-			if (trimmed.startsWith('```')) {
+			const codeFence = consumeCodeFence(lines, index);
+			if (codeFence) {
 				flushStray(index);
-				inCodeBlock = !inCodeBlock;
+				// Column definitions are stored with the table settings and are not written back here.
+				if (!COLUMN_CONFIG_FENCE.test(codeFence.info)) {
+					if (currentBlock) {
+						(currentBlock.codeBlocks ??= []).push({ text: codeFence.text, afterField: lastField });
+					} else {
+						leadingSections.push(codeFence.text);
+					}
+				}
+				index = codeFence.endIndex;
 				continue;
 			}
-			if (inCodeBlock) continue;
 			if (!skippedFirstH1) {
 				if (/^#\s/.test(trimmed)) {
 					skippedFirstH1 = true;
-					leadingHeading = line;
+					leadingSections.push(stripCarriageReturn(line));
 					continue;
 				}
 				if (lines[index + 1] !== undefined && /^=+$/.test(lines[index + 1].trim()) && trimmed.length > 0) {
 					skippedFirstH1 = true;
-					leadingHeading = `${line}\n${lines[index + 1]}`;
+					leadingSections.push(`${stripCarriageReturn(line)}\n${stripCarriageReturn(lines[index + 1])}`);
 					skipUntil = Math.max(skipUntil, index + 1);
 					continue;
 				}
@@ -162,6 +187,7 @@ export class MarkdownBlockParser {
 				}
 				currentBlock = { title: titleText, data: { [parsedHeadingField.key]: parsedHeadingField.value } };
 				currentBlockStartLine = index;
+				lastField = parsedHeadingField.key;
 				if (!parsedHeadingField.value) {
 					const nextFence = stripCarriageReturn(lines[index + 1] ?? '');
 					const fenced = isTildeFenceMarker(nextFence)
@@ -194,6 +220,7 @@ export class MarkdownBlockParser {
 			}
 			const parsedField = this.extractField(trimmed);
 			if (parsedField) {
+				lastField = parsedField.key;
 				if (parsedField.value && isTildeFenceMarker(parsedField.value)) {
 					const invalid = buildInvalidSection(lines, Math.max(currentBlockStartLine, 0), 'invalidField');
 					invalidSections.push(invalid);
@@ -207,9 +234,9 @@ export class MarkdownBlockParser {
 					const fenced = isTildeFenceMarker(nextFence)
 						? consumeTildeFencedBlock(lines, index + 1, nextFence)
 						: null;
-					if (fenced) { currentBlock.data[parsedField.key] = fenced.value; index = fenced.endIndex; flushStray(index + 1); continue; }
+					if (fenced) { assignField(currentBlock.data, parsedField.key, fenced.value); index = fenced.endIndex; flushStray(index + 1); continue; }
 				}
-				currentBlock.data[parsedField.key] = parsedField.value;
+				assignField(currentBlock.data, parsedField.key, parsedField.value);
 				flushStray(index + 1);
 				continue;
 			}
@@ -217,6 +244,7 @@ export class MarkdownBlockParser {
 		}
 		if (currentBlock) blocks.push(currentBlock);
 		flushStray(lines.length);
+		const leadingHeading = leadingSections.length > 0 ? leadingSections.join('\n') : null;
 		if (straySections.length > 1) {
 			straySections.sort((a, b) => a.startLine - b.startLine);
 			const merged: StrayContentSection[] = [];
@@ -290,7 +318,7 @@ ${section.text}`;
 		if (HEADING_PREFIX.test(line)) {
 			return false;
 		}
-		if (TABLE_ROW_PREFIX.test(line)) {
+		if (TABLE_ROW_PREFIX.test(line) || line.startsWith('```')) {
 			return false;
 		}
 		return true;

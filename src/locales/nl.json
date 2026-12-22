@@ -464,6 +464,7 @@
     "nameEmptyError": "Kolomnaam mag niet leeg zijn",
     "nameReservedError": "Kolomnaam is gereserveerd door het systeem",
     "nameExistsError": "Kolomnaam bestaat al",
+    "nameFormatError": "Kolomnaam mag geen dubbele punt bevatten en niet beginnen als een lijst, citaat, kop of tabelrij",
     "renameFailed": "Kolom hernoemen mislukt: {{target}}",
     "duplicateFailed": "Kolom dupliceren mislukt, probeer het later opnieuw",
     "duplicateSuccess": "Kolom gedupliceerd: {{name}}",

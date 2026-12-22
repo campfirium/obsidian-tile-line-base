@@ -464,6 +464,7 @@
     "nameEmptyError": "欄名不可為空",
     "nameReservedError": "欄名已被系統保留",
     "nameExistsError": "欄名已存在",
+    "nameFormatError": "欄名不能包含冒號，也不能以清單、引用、標題或表格列的格式開頭",
     "renameFailed": "重新命名欄失敗：{{target}}",
     "duplicateFailed": "複製欄失敗，請稍後再試",
     "duplicateSuccess": "已複製欄：{{name}}",

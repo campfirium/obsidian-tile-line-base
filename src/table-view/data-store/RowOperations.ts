@@ -151,6 +151,7 @@ export function duplicateRow(schema: Schema | null, blocks: H2Block[], rowIndex:
 	const duplicated: H2Block = {
 		title: source.title,
 		data: { ...source.data },
+		codeBlocks: source.codeBlocks,
 		collapsedFields: source.collapsedFields
 			? source.collapsedFields.map((entry) => ({ ...entry }))
 			: []
@@ -174,6 +175,7 @@ export function duplicateRows(schema: Schema | null, blocks: H2Block[], rowIndex
 		const duplicated: H2Block = {
 			title: sourceBlock.title,
 			data: { ...sourceBlock.data },
+			codeBlocks: sourceBlock.codeBlocks,
 			collapsedFields: sourceBlock.collapsedFields
 				? sourceBlock.collapsedFields.map((entry) => ({ ...entry }))
 				: []

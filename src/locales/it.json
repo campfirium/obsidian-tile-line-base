@@ -464,6 +464,7 @@
     "nameEmptyError": "Il nome della colonna non può essere vuoto",
     "nameReservedError": "Il nome della colonna è riservato dal sistema",
     "nameExistsError": "Il nome della colonna esiste già",
+    "nameFormatError": "Il nome della colonna non può contenere due punti né iniziare come un elenco, una citazione, un titolo o una riga di tabella",
     "renameFailed": "Impossibile rinominare la colonna: {{target}}",
     "duplicateFailed": "Impossibile duplicare la colonna, riprova più tardi",
     "duplicateSuccess": "Colonna duplicata: {{name}}",
